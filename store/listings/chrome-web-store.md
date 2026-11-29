@@ -88,7 +88,7 @@ Show exact, unabbreviated subscriber counts on YouTube in place of YouTube's rou
 ## Host permission justification
 
 ```text
-backend.mixerno.space returns the estimated subscriber count for a channel ID. NextCounts (api.nextcounts.com, api-v2.nextcounts.com) returns the real Studio count for channels that opted in, and is reached through its public CORS API without extra permissions. youtube.com access is needed to read the channel ID and replace the rounded count on the page.
+backend.mixerno.space returns the estimated subscriber count for a channel ID. NextCounts (api.nextcounts.com) returns the real Studio count for channels that opted in, and is reached through its public CORS API without extra permissions. youtube.com access is needed to read the channel ID and replace the rounded count on the page.
 ```
 
 Data usage: tick only **Web history (the ID of the YouTube channel currently being viewed)**, then tick all three certifications (not sold, not used for unrelated purposes, not used for creditworthiness).

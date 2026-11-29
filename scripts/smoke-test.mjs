@@ -3,7 +3,7 @@
 //   * youtube.com, NextCounts and backend.mixerno.space are intercepted and served from fixtures
 //   * the built Chrome package (dist/chrome) is loaded as a real unpacked extension
 //   * the generated userscript is injected into Firefox and WebKit (Safari's engine)
-// Each run checks that the rounded count is replaced with the exact one.
+// Each run checks that the rounded count is replaced with the full Mixerno estimate.
 //
 //   npm run build && npm run test:smoke
 
@@ -25,9 +25,9 @@ const watchPage = `<!doctype html><html><head><title>Fixture</title>
 async function route(context) {
     await context.route("https://www.youtube.com/**", (r) => r.fulfill({ contentType: "text/html", body: watchPage }));
     // NextCounts is unavailable here, so this also covers the fallback to Mixerno.
-    for (const host of ["https://api.nextcounts.com/**", "https://api-v2.nextcounts.com/**"]) {
-        await context.route(host, (r) => r.fulfill({ status: 404, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "{}" }));
-    }
+    await context.route("https://api.nextcounts.com/**", (r) => r.fulfill({
+        status: 503, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: '{"success":false}',
+    }));
     await context.route("https://backend.mixerno.space/**", (r) => {
         const ok = r.request().url().endsWith(CHANNEL_ID);
         r.fulfill({
@@ -39,7 +39,7 @@ async function route(context) {
     });
 }
 
-async function expectExact(page, label) {
+async function expectCount(page, label) {
     await page.goto("https://www.youtube.com/watch?v=smoke");
     try {
         await page.waitForFunction(
@@ -70,7 +70,7 @@ let pass = true;
         args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`],
     });
     await route(context);
-    pass = (await expectExact(await context.newPage(), "chromium: extension package")) && pass;
+    pass = (await expectCount(await context.newPage(), "chromium: extension package")) && pass;
     await context.close();
     rmSync(profile, { recursive: true, force: true });
 }
@@ -90,7 +90,7 @@ for (const name of ["chromium", "firefox", "webkit"]) {
     const context = await browser.newContext();
     await route(context);
     await context.addInitScript(userscript);
-    pass = (await expectExact(await context.newPage(), `${name}: userscript`)) && pass;
+    pass = (await expectCount(await context.newPage(), `${name}: userscript`)) && pass;
     await browser.close();
 }
 
