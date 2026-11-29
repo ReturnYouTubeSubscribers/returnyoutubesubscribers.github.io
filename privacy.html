@@ -37,7 +37,7 @@
 
     <h2>What is sent, and where</h2>
     <ul>
-      <li><strong>To NextCounts (<code>api.nextcounts.com</code>, <code>api-v2.nextcounts.com</code>):</strong> about once an hour the extension downloads the list of channels in <a href="https://nextcounts.com/unabbreviate/">NextCounts' Unabbreviated Project</a>, which share their real count from YouTube Studio. When you view one of those channels, its channel ID is sent to NextCounts to get that real count. See <a href="https://nextcounts.com">nextcounts.com</a> for how they handle requests.</li>
+      <li><strong>To NextCounts (<code>api.nextcounts.com</code>):</strong> about once an hour the extension downloads the list of channels in <a href="https://nextcounts.com/unabbreviate/">NextCounts' Unabbreviated Project</a>, which share their real count from YouTube Studio. When you view one of those channels, its channel ID is sent to NextCounts to get that real count. See <a href="https://nextcounts.com">nextcounts.com</a> for how they handle requests.</li>
       <li><strong>To <code>backend.mixerno.space</code>:</strong> for every other channel (or when NextCounts is unavailable), the channel ID (for example <code>UCx7…</code>) of the channel page, video or search result on screen. Your browser makes this request directly, so Mixerno.space also receives the standard information any website receives, such as your IP address. See <a href="https://mixerno.space">Mixerno.space</a> for how they handle requests.</li>
       <li><strong>To <code>youtube.com</code>:</strong> on search result pages the extension loads channel pages from YouTube to find their IDs. These are ordinary requests to YouTube, made with your existing YouTube session.</li>
     </ul>
