@@ -108,8 +108,10 @@ function watchPage(c, { live = false, dark = true, staleHeader = null } = {}) {
 // ---------- browser ----------
 
 const ext = join(root, "dist/chrome");
-// Chrome derives an unpacked extension's ID from its path.
-const extId = [...createHash("sha256").update(ext).digest("hex").slice(0, 32)].map((h) => String.fromCharCode(97 + parseInt(h, 16))).join("");
+// Chrome hashes the unpacked extension path, using UTF-16 and an uppercase drive letter on Windows.
+const windows = process.platform === "win32";
+const idPath = windows ? ext.replace(/^[a-z]:/, (drive) => drive.toUpperCase()) : ext;
+const extId = [...createHash("sha256").update(idPath, windows ? "utf16le" : "utf8").digest("hex").slice(0, 32)].map((h) => String.fromCharCode(97 + parseInt(h, 16))).join("");
 const profile = mkdtempSync(join(tmpdir(), "ryts-e2e-"));
 const context = await chromium.launchPersistentContext(profile, {
     channel: "chromium",
@@ -131,18 +133,31 @@ await context.route("https://backend.mixerno.space/**", (route) => {
 });
 // NextCounts' Unabbreviated Project: only Straight From MG takes part, with a real count of 34,012.
 const STUDIO_COUNT = 34012;
-let nextcountsDown = false;
-const nextcountsLookups = []; // channel IDs NextCounts was asked about, one by one
+const STUDIO_SOURCE = "Real count from YouTube Studio, shared by the channel through NextCounts' Unabbreviated Project";
+const ESTIMATE_SOURCE = "Estimated by Mixerno.space";
+const studioReply = (subscribers, success = true) => ({ status: 200, body: { success, data: { id: CH.sfmg.id, subscribers } } });
+const publishedStudioCount = studioReply(STUDIO_COUNT);
+const studioUnavailable = { status: 503, body: { success: false } };
+let realtimeReply = publishedStudioCount;
+let nextcountsListRequests = 0;
+const nextcountsLookups = [];
+const legacyNextCountsRequests = [];
 const json = (route, status, body) => route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
-await context.route("https://api.nextcounts.com/api/youtube/studio/channels", (route) =>
-    nextcountsDown ? json(route, 503, {}) : json(route, 200, { data: [{ id: CH.sfmg.id, title: CH.sfmg.name }] }));
-await context.route("https://api-v2.nextcounts.com/api/youtube/channel/**", (route) => {
-    const id = decodeURIComponent(route.request().url().split("/").pop());
-    nextcountsLookups.push(id);
-    if (nextcountsDown) return json(route, 503, {});
-    json(route, 200, id === CH.sfmg.id ? { verifiedSubCount: true, subcount: STUDIO_COUNT, name: CH.sfmg.name } : { verifiedSubCount: false });
+await context.route((url) => url.hostname === "api-v2.nextcounts.com", (route) => {
+    legacyNextCountsRequests.push(route.request().url());
+    return route.abort();
 });
-await context.route("https://api.nextcounts.com/api/youtube/studio/channel/**", (route) => json(route, nextcountsDown ? 503 : 404, {}));
+await context.route("https://api.nextcounts.com/**", (route) => json(route, 404, { success: false }));
+await context.route("https://api.nextcounts.com/api/youtube/studio/channels", (route) => {
+    nextcountsListRequests++;
+    return json(route, 200, { success: true, data: [{ id: CH.sfmg.id, title: CH.sfmg.name }] });
+});
+await context.route("https://api.nextcounts.com/api/youtube/studio/channel/*/realtime", (route) => {
+    const id = decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2));
+    nextcountsLookups.push(id);
+    if (id !== CH.sfmg.id) return json(route, 404, { success: false });
+    return json(route, realtimeReply.status, realtimeReply.body);
+});
 await context.route("https://yt3.ggpht.com/**", (route) => route.fulfill({ contentType: "image/jpeg", body: readFileSync(join(root, "store/templates/avatars", route.request().url().split("/").pop())) }));
 let pageFor = () => "";
 await context.route("https://www.youtube.com/**", (route) => {
@@ -160,6 +175,21 @@ const check = async (name, fn) => {
 const shot = async (page, file, opts = {}) => { if (shotsDir) await page.screenshot({ path: join(shotsDir, file), ...opts }); };
 const text = (page, sel) => page.locator(sel).first().evaluate((el) => el.querySelector(".ryts-sr")?.textContent ?? el.textContent);
 const until = (page, fn, arg, timeout = 15000) => page.waitForFunction(fn, arg, { timeout });
+const CHANNEL_COUNT = "yt-content-metadata-view-model > div:nth-child(3) > span";
+
+async function expectSource(page, selector, source) {
+    await page.locator(selector).hover();
+    const tip = await page.locator(".ryts-tip:not([hidden])").textContent({ timeout: 5000 });
+    if (!tip?.startsWith(`${source}, updated `)) throw new Error(`expected source "${source}", tooltip was "${tip}"`);
+}
+
+async function expectLabeledCount(page, selector, count, source) {
+    await page.locator(`${selector}[data-ryts-value]`).waitFor({ timeout: 15000 });
+    const expected = `${count.toLocaleString("en-US")} subscribers`;
+    const actual = await text(page, selector);
+    if (actual !== expected) throw new Error(`expected "${expected}", found "${actual}"`);
+    await expectSource(page, selector, source);
+}
 
 // Seed some history so growth, projections and the popup have data.
 const ext0 = await context.newPage();
@@ -196,9 +226,8 @@ for (const dark of [false, true]) {
         pageFor = () => channelPage(CH.sfmg, { dark });
         const page = await context.newPage();
         await page.goto("https://www.youtube.com/@sfmg");
-        nextcountsLookups.length = 0;
         await until(page, () => document.querySelector(".ryts-panel"));
-        const header = await text(page, "yt-content-metadata-view-model > div:nth-child(3) > span");
+        const header = await text(page, CHANNEL_COUNT);
         if (header !== "34,012 subscribers") throw new Error("expected the Studio count, header was " + header);
         await until(page, () => [...document.querySelectorAll("ytd-grid-channel-renderer #subscribers")].every((e) => e.dataset.rytsValue));
         const featured = await page.$$eval("ytd-grid-channel-renderer #subscribers", (els) => els.map((e) => e.textContent));
@@ -206,13 +235,10 @@ for (const dark of [false, true]) {
         const panel = await page.locator(".ryts-panel").innerText();
         if (!/real Studio count/.test(panel) || !/Next milestone: 35,000/.test(panel) || !/988\s*to go/.test(panel) || !/per day/.test(panel)) throw new Error("panel: " + panel.replace(/\n/g, " | "));
         if (/Show your exact count/.test(panel)) throw new Error("join link shown to a channel already in the project");
-        const tip = await page.locator("yt-content-metadata-view-model > div:nth-child(3) > span").getAttribute("data-ryts-tip");
-        if (!/YouTube Studio/.test(tip) || !/Unabbreviated Project/.test(tip)) throw new Error("tooltip: " + tip);
-        const strays = nextcountsLookups.filter((id) => id !== CH.sfmg.id);
-        if (strays.length) throw new Error("asked NextCounts about channels outside the project: " + strays.join());
         if (!(await page.locator(".ryts-open").count())) throw new Error("no counter link");
         if (await page.evaluate(() => getComputedStyle(document.querySelector(".ryts-panel b")).color) !== (dark ? "rgb(241, 241, 241)" : "rgb(15, 15, 15)")) throw new Error("panel ignores theme");
         await shot(page, `2-own-channel-${dark ? "dark" : "light"}.png`);
+        await expectSource(page, CHANNEL_COUNT, STUDIO_SOURCE);
         await page.close();
     });
 }
@@ -223,29 +249,57 @@ await check("own channel outside the Unabbreviated Project: Mixerno estimate and
     const page = await context.newPage();
     await page.goto("https://www.youtube.com/@PewDiePie");
     await until(page, () => document.querySelector(".ryts-panel"));
-    const header = await text(page, "yt-content-metadata-view-model > div:nth-child(3) > span");
+    const header = await text(page, CHANNEL_COUNT);
     if (header !== "110,431,882 subscribers") throw new Error("header was " + header);
-    const tip = await page.locator("yt-content-metadata-view-model > div:nth-child(3) > span").getAttribute("data-ryts-tip");
-    if (!/Estimated by Mixerno\.space/.test(tip)) throw new Error("tooltip: " + tip);
     const join = page.getByRole("link", { name: "Show your exact count" });
     if ((await join.getAttribute("href")) !== "https://nextcounts.com/unabbreviate/") throw new Error("join link missing");
     const top = await page.evaluate(() => document.querySelector(".ryts-panel").getBoundingClientRect().top + scrollY);
     await shot(page, "2b-join-unabbreviated.png", { fullPage: true, clip: { x: 0, y: top - 150, width: 1280, height: 290 } });
+    await expectSource(page, CHANNEL_COUNT, ESTIMATE_SOURCE);
     await page.close();
 });
 
-// 2c. If NextCounts is down, counts still come from Mixerno
-await check("NextCounts unavailable: falls back to Mixerno", async () => {
-    nextcountsDown = true;
+// 2c. With a cached directory, a participant's realtime lookup can still fail.
+await check("channel page with a v3 realtime 503 shows a Mixerno estimate", async () => {
     pageFor = () => channelPage(CH.sfmg);
     const page = await context.newPage();
-    await page.goto("https://www.youtube.com/@sfmg");
-    await until(page, () => document.querySelector("yt-content-metadata-view-model > div:nth-child(3) > span[data-ryts-value]"));
-    const header = await text(page, "yt-content-metadata-view-model > div:nth-child(3) > span");
-    nextcountsDown = false;
-    if (header !== "34,010 subscribers") throw new Error("expected the Mixerno estimate, header was " + header);
-    await page.close();
+    realtimeReply = studioUnavailable;
+    try {
+        await page.goto("https://www.youtube.com/@sfmg");
+        await expectLabeledCount(page, CHANNEL_COUNT, CH.sfmg.count, ESTIMATE_SOURCE);
+    } finally {
+        await page.close();
+        realtimeReply = publishedStudioCount;
+    }
 });
+
+// 2d. The watch page uses the same source attribution and validates the v3 response.
+const watchCases = [
+    ["published count", CH.sfmg, publishedStudioCount, STUDIO_COUNT, STUDIO_SOURCE],
+    ["channel outside the project", CH.pewdiepie, publishedStudioCount, CH.pewdiepie.count, ESTIMATE_SOURCE],
+    ["v3 realtime 503", CH.sfmg, studioUnavailable, CH.sfmg.count, ESTIMATE_SOURCE],
+    ["zero subscribers", CH.sfmg, studioReply(0), 0, STUDIO_SOURCE],
+    ["null count", CH.sfmg, studioReply(null), CH.sfmg.count, ESTIMATE_SOURCE],
+    ["negative count", CH.sfmg, studioReply(-1), CH.sfmg.count, ESTIMATE_SOURCE],
+    ["fractional count", CH.sfmg, studioReply(34.5), CH.sfmg.count, ESTIMATE_SOURCE],
+    ["string count", CH.sfmg, studioReply("34012"), CH.sfmg.count, ESTIMATE_SOURCE],
+    ["success false", CH.sfmg, studioReply(STUDIO_COUNT, false), CH.sfmg.count, ESTIMATE_SOURCE],
+    ["non-boolean success", CH.sfmg, studioReply(STUDIO_COUNT, "true"), CH.sfmg.count, ESTIMATE_SOURCE],
+];
+for (const [name, channel, reply, count, source] of watchCases) {
+    await check(`watch page shows the right count and source for ${name}`, async () => {
+        pageFor = () => watchPage(channel);
+        const page = await context.newPage();
+        realtimeReply = reply;
+        try {
+            await page.goto("https://www.youtube.com/watch?v=source");
+            await expectLabeledCount(page, "#owner-sub-count", count, source);
+        } finally {
+            await page.close();
+            realtimeReply = publishedStudioCount;
+        }
+    });
+}
 
 // 3. Live stream: count refreshes and rolls
 await check("live stream: count refreshes with a digit roll", async () => {
@@ -329,6 +383,14 @@ await check("live counter, race mode and share image", async () => {
 });
 
 await context.close();
+await check("NextCounts reuses the directory and skips realtime lookups for unlisted channels", () => {
+    if (nextcountsListRequests !== 1) throw new Error(`expected one directory request, found ${nextcountsListRequests}`);
+    const unlisted = nextcountsLookups.filter((id) => id !== CH.sfmg.id);
+    if (unlisted.length) throw new Error("asked NextCounts about channels outside the project: " + unlisted.join());
+});
+await check("extension never requests NextCounts API v2", () => {
+    if (legacyNextCountsRequests.length) throw new Error(`unexpected legacy request: ${legacyNextCountsRequests[0]}`);
+});
 rmSync(profile, { recursive: true, force: true });
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);

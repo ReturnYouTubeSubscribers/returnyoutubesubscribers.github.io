@@ -96,7 +96,7 @@ Data collected: **Browsing History** (the YouTube channel being viewed), not lin
 ## App Review notes
 
 ```text
-To test: open any YouTube channel page (for example https://www.youtube.com/@YouTube) or video. The rounded count under the channel name (e.g. "14.2M subscribers") is replaced with the full number: from https://api-v2.nextcounts.com/api/youtube/channel/<channelId> for channels in NextCounts' Unabbreviated Project (list: https://api.nextcounts.com/api/youtube/studio/channels), otherwise from https://backend.mixerno.space/api/youtube/estv3/<channelId>. No minification or bundling is used; the submitted main.js is the source.
+To test: open any YouTube channel page (for example https://www.youtube.com/@YouTube) or video. The rounded count under the channel name (e.g. "14.2M subscribers") is replaced with the full number: from https://api.nextcounts.com/api/youtube/studio/channel/<channelId>/realtime for channels in NextCounts' Unabbreviated Project (list: https://api.nextcounts.com/api/youtube/studio/channels), otherwise from https://backend.mixerno.space/api/youtube/estv3/<channelId>. No minification or bundling is used; the submitted main.js is the source.
 ```
 
 ## URLs
