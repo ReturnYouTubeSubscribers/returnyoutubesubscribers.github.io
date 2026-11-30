@@ -68,13 +68,13 @@
     "safariSecondary": "Utilities"
   },
   "dataDisclosure": {
-    "summary": "The extension sends the public channel ID of the YouTube channel being viewed to api.nextcounts.com / api-v2.nextcounts.com (only for channels in NextCounts' Unabbreviated Project) or backend.mixerno.space to look up its subscriber count. Nothing else is collected, stored remotely or sold.",
+    "summary": "The extension sends the public channel ID of the YouTube channel being viewed to api.nextcounts.com (only for channels in NextCounts' Unabbreviated Project) or backend.mixerno.space to look up its subscriber count. Nothing else is collected, stored remotely or sold.",
     "chromeDataTypes": [
       "Web history (the ID of the YouTube channel currently being viewed)"
     ],
     "singlePurpose": "Show exact, unabbreviated subscriber counts on YouTube in place of YouTube's rounded counts.",
-    "hostPermissionJustification": "backend.mixerno.space returns the estimated subscriber count for a channel ID. NextCounts (api.nextcounts.com, api-v2.nextcounts.com) returns the real Studio count for channels that opted in, and is reached through its public CORS API without extra permissions. youtube.com access is needed to read the channel ID and replace the rounded count on the page.",
-    "reviewerNotes": "To test: open any YouTube channel page (for example https://www.youtube.com/@YouTube) or video. The rounded count under the channel name (e.g. \"14.2M subscribers\") is replaced with the full number: from https://api-v2.nextcounts.com/api/youtube/channel/<channelId> for channels in NextCounts' Unabbreviated Project (list: https://api.nextcounts.com/api/youtube/studio/channels), otherwise from https://backend.mixerno.space/api/youtube/estv3/<channelId>. No minification or bundling is used; the submitted main.js is the source."
+    "hostPermissionJustification": "backend.mixerno.space returns the estimated subscriber count for a channel ID. NextCounts (api.nextcounts.com) returns the real Studio count for channels that opted in, and is reached through its public CORS API without extra permissions. youtube.com access is needed to read the channel ID and replace the rounded count on the page.",
+    "reviewerNotes": "To test: open any YouTube channel page (for example https://www.youtube.com/@YouTube) or video. The rounded count under the channel name (e.g. \"14.2M subscribers\") is replaced with the full number: from https://api.nextcounts.com/api/youtube/studio/channel/<channelId>/realtime for channels in NextCounts' Unabbreviated Project (list: https://api.nextcounts.com/api/youtube/studio/channels), otherwise from https://backend.mixerno.space/api/youtube/estv3/<channelId>. No minification or bundling is used; the submitted main.js is the source."
   },
   "screenshots": [
     {

@@ -700,7 +700,6 @@ var RYTS = (() => {
     // channels that connected YouTube Studio; everything else uses Mixerno's estimate.
     const MIXERNO = "https://backend.mixerno.space/api/youtube/estv3/";
     const NEXTCOUNTS_LIST = "https://api.nextcounts.com/api/youtube/studio/channels";
-    const NEXTCOUNTS_V2 = "https://api-v2.nextcounts.com/api/youtube/channel/";
     const NEXTCOUNTS_REALTIME = (id) => `https://api.nextcounts.com/api/youtube/studio/channel/${encodeURIComponent(id)}/realtime`;
     const SOURCES = {
         nextcounts: {
@@ -793,16 +792,12 @@ var RYTS = (() => {
         return studio.ids;
     }
 
-    // The verified Studio count, or null when the channel isn't in the project.
+    // The verified Studio count, or null when it is unavailable.
     async function nextcountsCount(id) {
         try {
-            const v2 = await getJSON(NEXTCOUNTS_V2 + encodeURIComponent(id));
-            if (v2?.verifiedSubCount === false) return null;
-            if (v2?.verifiedSubCount === true && toCount(v2.subcount) !== null) return toCount(v2.subcount);
-        } catch { /* fall through to the older endpoint */ }
-        try {
-            const old = await getJSON(NEXTCOUNTS_REALTIME(id));
-            return old?.success === true ? toCount(old.data?.subscribers) : null;
+            const body = await getJSON(NEXTCOUNTS_REALTIME(id));
+            const count = body?.success === true ? body.data?.subscribers : null;
+            return Number.isInteger(count) && count >= 0 ? count : null;
         } catch {
             return null;
         }
