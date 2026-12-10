@@ -1,6 +1,6 @@
 {
   "name": "return-youtube-subscribers",
-  "version": "4.4.1",
+  "version": "4.4.3",
   "private": true,
   "description": "Brings back exact, unabbreviated subscriber counts on YouTube.",
   "homepage": "https://ryts.mgcounts.com",

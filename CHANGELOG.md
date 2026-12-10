@@ -3,6 +3,11 @@
 Release notes for each version. The release workflow copies the section for the
 tagged version into the GitHub release and the Firefox Add-ons version notes.
 
+## 4.4.3
+
+- Exact counts for channels in NextCounts' Unabbreviated Project now come from NextCounts' current API, so verified counts keep showing after NextCounts retired its older endpoint.
+- Fixed: exact counts stopped showing on channel pages after YouTube changed the layout of the channel header. Video pages were not affected.
+
 ## 4.4.1
 
 - Fixed: opening a video from a channel page, or switching quickly between videos and channels, could leave YouTube's rounded count under the video. YouTube keeps the previous page hidden in the background, and the extension now only updates the page you're looking at.

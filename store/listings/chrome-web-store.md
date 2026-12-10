@@ -1,7 +1,7 @@
 <!-- Generated from store/listing.json by scripts/build.mjs. Edit that file, not this one. -->
 # Chrome Web Store listing
 
-Version 4.4.1. Paste each field into the dashboard as-is.
+Version 4.4.3. Paste each field into the dashboard as-is.
 
 ## Name (26/75)
 

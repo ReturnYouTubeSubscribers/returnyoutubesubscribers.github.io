@@ -4,7 +4,8 @@
     const R = RYTS;
     const SEL = {
         owner: "#owner-sub-count",
-        header: "#page-header > yt-page-header-renderer > yt-page-header-view-model > div > div.ytPageHeaderViewModelHeadline > div > yt-content-metadata-view-model > div:nth-child(3) > span:nth-child(1)",
+        // Any depth under #page-header: YouTube keeps adding wrapper divs above the metadata rows.
+        header: "#page-header yt-content-metadata-view-model > div:nth-child(3) > span:nth-child(1)",
         headerRoot: "#page-header",
         about: "#additional-info-container > table > tbody > tr:nth-child(6) > td:nth-child(2)",
         channelRenderer: "ytd-channel-renderer",
