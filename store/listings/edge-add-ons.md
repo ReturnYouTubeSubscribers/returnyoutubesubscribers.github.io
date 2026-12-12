@@ -1,7 +1,7 @@
 <!-- Generated from store/listing.json by scripts/build.mjs. Edit that file, not this one. -->
 # Microsoft Edge Add-ons listing
 
-Version 4.4.3. Paste each field into the dashboard as-is.
+Version 4.4.4. Paste each field into the dashboard as-is.
 
 ## Name (26/45)
 

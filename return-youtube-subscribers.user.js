@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Return YouTube Subscribers
 // @namespace    ryts.mgcounts.com
-// @version      4.4.3
+// @version      4.4.4
 // @description  See exact subscriber counts on YouTube again: on channel pages, under videos, and in search results.
 // @author       @ok_aj
 // @homepageURL  https://ryts.mgcounts.com
@@ -952,6 +952,11 @@ var RYTS = (() => {
         owner: "#owner-sub-count",
         // Any depth under #page-header: YouTube keeps adding wrapper divs above the metadata rows.
         header: "#page-header yt-content-metadata-view-model > div:nth-child(3) > span:nth-child(1)",
+        // Newer header (rolling out per account): "@handle  [people icon] 6 [play icon] 18". Both
+        // numbers are text in one span after the leading icon, with the video icon between them,
+        // and that span's aria-label reads "6 subscribers, 18 videos".
+        headerMeta: "#page-header yt-content-metadata-view-model",
+        headerStats: ".ytContentMetadataViewModelLeadingIcon + .ytContentMetadataViewModelMetadataText",
         headerRoot: "#page-header",
         about: "#additional-info-container > table > tbody > tr:nth-child(6) > td:nth-child(2)",
         channelRenderer: "ytd-channel-renderer",
@@ -1005,7 +1010,9 @@ var RYTS = (() => {
 
     // ---------- rendering ----------
 
-    const label = (s) => R.format(s.count, settings.format) + " subscribers";
+    // Compact targets sit next to YouTube's subscriber icon, so they show the number alone.
+    const label = (s) => R.format(s.count, settings.format) + (s.compact ? "" : " subscribers");
+    const fullLabel = (s) => R.format(s.count, settings.format) + " subscribers";
     const tooltip = (s) =>
         `${R.sourceOf(s.id).tooltip}, updated ${R.time(s.at)}.` +
         (s.rounded ? ` YouTube shows ${s.rounded.trim()}.` : "") +
@@ -1016,6 +1023,15 @@ var RYTS = (() => {
         el.dataset.rytsTip = tooltip(s);
         el.setAttribute("aria-description", el.dataset.rytsTip);
         el.classList.toggle("ryts-live", !!s.live);
+        // YouTube's aria-label holds the rounded count; screen readers read it over the text.
+        if (el.hasAttribute("aria-label") && el.getAttribute("aria-label") !== fullLabel(s)) el.setAttribute("aria-label", fullLabel(s));
+        // New header: the label is on the stats span around us, "6 subscribers, 18 videos".
+        const stats = s.compact ? el.parentElement : null;
+        const statsLabel = stats?.getAttribute("aria-label");
+        if (statsLabel && /^[^,]*subscri/i.test(statsLabel)) {
+            const next = statsLabel.replace(/^[^,]*/, fullLabel(s));
+            if (next !== statsLabel) stats.setAttribute("aria-label", next);
+        }
         el.dataset.rytsValue = text;
         el.removeAttribute("is-empty");
         if (s.roll && R.canRoll()) R.roll(el, text, s.prevText, animate);
@@ -1031,7 +1047,7 @@ var RYTS = (() => {
     // Shows a count in `el` and keeps it there when YouTube re-renders the element.
     function show(el, s) {
         const old = states.get(el);
-        const state = { rounded: old?.rounded ?? el.textContent, prevText: old?.prevText, ...s, at: R.updatedAt(s.id) };
+        const state = { rounded: old?.rounded ?? (el.getAttribute("aria-label") || el.textContent), prevText: old?.prevText, ...s, at: R.updatedAt(s.id) };
         states.set(el, state);
         paint(el, state, !!old && old.count !== state.count);
         if (!el.__rytsObserver) {
@@ -1120,6 +1136,54 @@ var RYTS = (() => {
         tick();
     });
 
+    // The channel header's subscriber count, in either header layout. `shown` skips hidden copies.
+    function findHeaderCount(shown) {
+        for (const meta of document.querySelectorAll(SEL.headerMeta)) {
+            if (!meta.getClientRects().length) continue;
+            const stats = meta.querySelector(SEL.headerStats);
+            const number = stats && wrapSubscriberNumber(stats);
+            if (number) return number;
+        }
+        return shown(SEL.header); // old layout: "@handle • 6 subscribers • 18 videos"
+    }
+
+    // New layout: the subscriber number is a bare text node ("6") before the video icon, so put
+    // it in a span of our own that the count can be written into. The video count is left alone.
+    function wrapSubscriberNumber(stats) {
+        const have = stats.querySelector(":scope > .ryts-sub");
+        if (have) return have;
+        let part = [...stats.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && /\d/.test(n.data));
+        if (!part) return null;
+        const lead = part.data.search(/\S/);
+        if (lead > 0) part = part.splitText(lead);
+        const end = part.data.trimEnd().length;
+        if (end < part.data.length) part.splitText(end); // keep YouTube's spacing outside our span
+        const span = h("span", { className: "ryts-sub" });
+        part.before(span);
+        span.append(part);
+        return span;
+    }
+
+    const isCompact = (el) => el.classList.contains("ryts-sub");
+
+    // YouTube can re-render the stats, dropping our wrapper: wrap the new number and repaint.
+    let statsObserver = null;
+    function keepWrapped(el, s) {
+        const meta = el.closest("yt-content-metadata-view-model");
+        let cur = el;
+        statsObserver = new MutationObserver(() => {
+            if (cur.isConnected && meta.contains(cur)) return;
+            const stats = meta.querySelector(SEL.headerStats);
+            const next = stats && wrapSubscriberNumber(stats);
+            if (!next) return;
+            forget(cur);
+            cur = next;
+            show(next, { ...s, rounded: next.textContent });
+            addCounterLink(stats);
+        });
+        statsObserver.observe(meta, { childList: true, subtree: true });
+    }
+
     function pageMeta(isChannel) {
         if (isChannel) {
             const name = document.querySelector(`${SEL.headerRoot} h1`)?.textContent.trim();
@@ -1132,6 +1196,8 @@ var RYTS = (() => {
     async function handlePage() {
         const url = location.href;
         stopLive();
+        statsObserver?.disconnect();
+        statsObserver = null;
         for (const el of [...states.keys()]) if (!el.closest(SEL.channelRenderer)) forget(el);
         document.querySelectorAll(".ryts-panel, .ryts-open").forEach((n) => n.remove());
         page = null;
@@ -1142,10 +1208,10 @@ var RYTS = (() => {
         // header from a channel page visited earlier must not stand in for a video's owner count.
         const shown = (sel) => [...document.querySelectorAll(sel)].find((el) => el.getClientRects().length) || null;
         const kind = /\/watch\?/.test(url) ? "watch" : /\/live(?:[/?#]|$)/.test(url) ? "live" : "channel";
-        const target = await waitFor(() => kind === "channel" ? shown(SEL.header)
-            : kind === "watch" ? shown(SEL.owner) : shown(SEL.owner) || shown(SEL.header));
+        const target = await waitFor(() => kind === "channel" ? findHeaderCount(shown)
+            : kind === "watch" ? shown(SEL.owner) : shown(SEL.owner) || findHeaderCount(shown));
         if (!target || url !== location.href) return;
-        const isChannel = target.matches(SEL.header);
+        const isChannel = !!target.closest(SEL.headerRoot);
         const id = await idForUrl(url);
         if (!id || url !== location.href) return;
         const count = await R.fetchCount(id);
@@ -1154,9 +1220,12 @@ var RYTS = (() => {
         page = { url, id, count, isChannel, ...pageMeta(isChannel) };
         log(isChannel ? "Channel page" : "Watch page", id, count);
         R.observe(id, count, page);
-        show(target, { id, count, roll: true });
+        const compact = isChannel && isCompact(target);
+        show(target, { id, count, roll: true, compact });
         if (isChannel) {
-            addCounterLink(target); // inline in the header's stats row; watch pages have no inline spot
+            if (compact) keepWrapped(target, { id, count, roll: true, compact });
+            // Inline in the header's stats row (after "18" in the new layout); watch pages have no inline spot.
+            addCounterLink(compact ? target.parentElement : target);
             ownChannelPanel();
         } else startLiveIfLive(target);
         decorate();

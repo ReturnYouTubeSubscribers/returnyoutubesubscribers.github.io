@@ -3,6 +3,10 @@
 Release notes for each version. The release workflow copies the section for the
 tagged version into the GitHub release and the Firefox Add-ons version notes.
 
+## 4.4.4
+
+- Fixed: exact counts didn't show on channel pages with YouTube's new channel header, which shows the subscriber count as a number next to an icon. The exact number now appears beside the icon, and channel pages with the previous header keep working as before.
+
 ## 4.4.3
 
 - Exact counts for channels in NextCounts' Unabbreviated Project now come from NextCounts' current API, so verified counts keep showing after NextCounts retired its older endpoint.

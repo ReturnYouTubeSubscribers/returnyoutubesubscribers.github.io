@@ -1,7 +1,7 @@
 <!-- Generated from store/listing.json by scripts/build.mjs. Edit that file, not this one. -->
 # Safari (Mac App Store) listing
 
-Version 4.4.3. Paste each field into the dashboard as-is.
+Version 4.4.4. Paste each field into the dashboard as-is.
 
 Builds are uploaded to App Store Connect by `.github/workflows/safari.yml`. Fill these fields in App Store Connect once.
 

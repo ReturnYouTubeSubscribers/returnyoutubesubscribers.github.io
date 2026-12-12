@@ -63,7 +63,16 @@ function searchPage() {
     return shell({ query: "biggest youtubers", html: `<div style="padding-top:8px">${[CH.thefatrat, CH.mrbeast, CH.pewdiepie].map(row).join("")}</div>` });
 }
 
-function channelPage(c, { dark = false } = {}) {
+// The newer header YouTube is rolling out (copied from a live channel page): "@handle [people] 34K [play] 113",
+// with both numbers as text in one span and the play icon between them.
+const ICON = (cls) => `<span class="ytIconWrapperHost ${cls}" role="img" style="width:12px;height:12px;display:inline-block"></span>`;
+const newMeta = (c) => `<div class="ytContentMetadataViewModelMetadataRow ytContentMetadataViewModelMetadataRowInline" role="group">`
+    + `<span class="ytContentMetadataViewModelMetadataText" role="text">${c.handle}</span><span class="ytContentMetadataViewModelDelimiter"> </span>`
+    + ICON("ytContentMetadataViewModelLeadingIcon")
+    + `<span class="ytContentMetadataViewModelMetadataText ytContentMetadataViewModelMetadataTextLastPart" aria-label="${c.rounded} subscribers, 113 videos" role="text">`
+    + `${c.rounded}<span class="ytAttributedStringInlineBlockMod">${ICON("ytAttributedStringImageElement")}</span>113</span></div>`;
+
+function channelPage(c, { dark = false, newHeader = false } = {}) {
     const featured = [CH.mrbeast, CH.pewdiepie, CH.thefatrat].map((f) => `<ytd-grid-channel-renderer style="display:block;text-align:center;width:210px">
       <a href="/${f.handle}" style="display:grid;justify-items:center;gap:10px;text-decoration:none;color:inherit">${avatar(f, 104)}
       <span style="font-weight:500">${f.name}</span></a><span id="subscribers" class="muted" style="font-size:12px">${f.rounded} subscribers</span></ytd-grid-channel-renderer>`).join("");
@@ -73,10 +82,10 @@ function channelPage(c, { dark = false } = {}) {
         ${avatar(c, 160)}
         <div class="ytPageHeaderViewModelHeadline"><div>
           <h1 style="font-size:36px;line-height:44px;margin:0 0 8px">${c.name}</h1>
-          <yt-content-metadata-view-model>
+          <yt-content-metadata-view-model>${newHeader ? newMeta(c) : `
             <div style="font-weight:500">${c.handle}</div>
             <div class="muted">113 videos</div>
-            <div class="muted"><span>${c.rounded} subscribers</span></div>
+            <div class="muted"><span>${c.rounded} subscribers</span></div>`}
           </yt-content-metadata-view-model>
           <div style="display:flex;gap:8px;margin-top:12px"><a class="btn ghost" href="https://studio.youtube.com/channel/${c.id}/editing/profile" style="text-decoration:none">Customize channel</a><a class="btn ghost" href="https://studio.youtube.com/channel/${c.id}/videos" style="text-decoration:none">Manage videos</a></div>
         </div></div></div></yt-page-header-view-model></yt-page-header-renderer></div>
@@ -256,6 +265,27 @@ await check("own channel outside the Unabbreviated Project: Mixerno estimate and
     const top = await page.evaluate(() => document.querySelector(".ryts-panel").getBoundingClientRect().top + scrollY);
     await shot(page, "2b-join-unabbreviated.png", { fullPage: true, clip: { x: 0, y: top - 150, width: 1280, height: 290 } });
     await expectSource(page, CHANNEL_COUNT, ESTIMATE_SOURCE);
+    await page.close();
+});
+
+// 2b2. The newer channel header: number next to an icon, no "subscribers" word.
+await check("channel page with the new icon header: exact number beside the icon", async () => {
+    pageFor = () => channelPage(CH.pewdiepie, { newHeader: true });
+    const page = await context.newPage();
+    await page.goto("https://www.youtube.com/@PewDiePie");
+    const stats = "#page-header .ytContentMetadataViewModelMetadataTextLastPart";
+    await until(page, () => document.querySelector("#page-header [data-ryts-value]"));
+    const header = await text(page, `${stats} > .ryts-sub`);
+    if (header !== "110,431,882") throw new Error("header was " + header);
+    const label = await page.locator(stats).getAttribute("aria-label");
+    if (label !== "110,431,882 subscribers, 113 videos") throw new Error("aria-label was " + label);
+    const videos = await page.locator(stats).evaluate((el) => el.lastChild.nodeType === 3 && el.lastChild.data);
+    if (videos !== "113") throw new Error("video count was changed: " + videos);
+    // YouTube re-rendering the stats must not bring the rounded count back.
+    await page.locator(stats).evaluate((el) => el.replaceChildren("110M", el.querySelector(".ytAttributedStringInlineBlockMod"), "113"));
+    await until(page, () => document.querySelector("#page-header .ryts-sub[data-ryts-value]"));
+    if ((await text(page, `${stats} > .ryts-sub`)) !== "110,431,882") throw new Error("count lost after re-render");
+    if (!(await page.locator(".ryts-open").count())) throw new Error("no counter link");
     await page.close();
 });
 
